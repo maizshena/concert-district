@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  CUSTOMER
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+model User {
+  id          Int      @id @default(autoincrement())
+  name        String
+  email       String   @unique
+  password    String
+  role        Role     @default(CUSTOMER)
+  is_verified Boolean  @default(false)
+  created_at  DateTime @default(now())
+
+  otps   OTP[]
+  orders Order[]
+
+  @@map("users")
+}
+
+model OTP {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  code       String
+  expires_at DateTime
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("otps")
+}
+
+model Venue {
+  id                   Int     @id @default(autoincrement())
+  name                 String
+  location             String
+  capacity             Int
+  rental_price_per_day Decimal @db.Decimal(15, 2)
+  image_url            String?
+
+  events Event[]
+
+  @@map("venues")
+}
+
+model Artist {
+  id        Int     @id @default(autoincrement())
+  name      String
+  bio       String? @db.Text
+  photo_url String?
+
+  eventArtists EventArtist[]
+
+  @@map("artists")
+}
+
+model Event {
+  id          Int      @id @default(autoincrement())
+  venue_id    Int
+  title       String
+  slug        String   @unique
+  description String?  @db.Text
+  start_date  DateTime
+  end_date    DateTime
+  banner_url  String?
+  is_closed   Boolean  @default(false)
+
+  venue            Venue @relation(fields: [venue_id], references: [id])
+  eventArtists     EventArtist[]
+  ticketCategories TicketCategory[]
+
+  @@index([venue_id])
+  @@map("events")
+}
+
+model EventArtist {
+  id        Int @id @default(autoincrement())
+  event_id  Int
+  artist_id Int
+
+  event  Event  @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  artist Artist @relation(fields: [artist_id], references: [id], onDelete: Cascade)
+
+  @@unique([event_id, artist_id])
+  @@map("event_artists")
+}
+
+model TicketCategory {
+  id            Int     @id @default(autoincrement())
+  event_id      Int
+  category_name String
+  price         Decimal @db.Decimal(15, 2)
+  quota         Int
+  sold          Int     @default(0)
+
+  event   Event    @relation(fields: [event_id], references: [id], onDelete: Cascade)
+  tickets Ticket[]
+
+  @@index([event_id])
+  @@map("ticket_categories")
+}
+
+model Order {
+  id           Int         @id @default(autoincrement())
+  order_number String      @unique
+  user_id      Int
+  total_amount Decimal     @db.Decimal(15, 2)
+  status       OrderStatus @default(PENDING)
+  expires_at   DateTime
+  created_at   DateTime    @default(now())
+
+  user    User     @relation(fields: [user_id], references: [id])
+  tickets Ticket[]
+
+  @@index([user_id])
+  @@index([status])
+  @@map("orders")
+}
+
+model Ticket {
+  id                 Int       @id @default(autoincrement())
+  order_id           Int
+  ticket_category_id Int
+  ticket_code        String    @unique
+  is_used            Boolean   @default(false)
+  used_at            DateTime?
+
+  order          Order          @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  ticketCategory TicketCategory @relation(fields: [ticket_category_id], references: [id])
+
+  @@index([order_id])
+  @@index([ticket_category_id])
+  @@map("tickets")
+}
